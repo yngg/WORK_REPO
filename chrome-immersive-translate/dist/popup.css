@@ -1,4 +1,5 @@
 :root {
+  --popup-width: 380px;
   --bg: #edf1f4;
   --bg-deep: #e2e8ee;
   --card: #fbfcfd;
@@ -20,10 +21,21 @@
   box-sizing: border-box;
 }
 
+/*
+  Chrome extension popups size to content. Never use 100vw here — it can
+  collapse the window to a few pixels and wrap Chinese one glyph per line.
+*/
+html {
+  width: var(--popup-width);
+  min-width: var(--popup-width);
+  max-width: var(--popup-width);
+}
+
 body {
   margin: 0;
-  width: 380px;
-  max-width: 100vw;
+  width: var(--popup-width);
+  min-width: var(--popup-width);
+  max-width: var(--popup-width);
   max-height: 600px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -40,8 +52,14 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
   margin-bottom: 12px;
   padding: 2px 2px 0;
+}
+
+.brand {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .brand h1 {
@@ -50,8 +68,9 @@ body {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  line-height: 1.2;
+  line-height: 1.25;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 .tagline {
@@ -59,15 +78,17 @@ body {
   font-size: 11px;
   color: var(--muted);
   letter-spacing: 0.06em;
+  white-space: nowrap;
 }
 
 .link {
-  flex-shrink: 0;
+  flex: 0 0 auto;
   margin-top: 4px;
   color: var(--accent);
   text-decoration: none;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .link:hover {
@@ -75,6 +96,8 @@ body {
 }
 
 .panel {
+  display: block;
+  width: 100%;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -86,8 +109,10 @@ body {
 .toggle {
   position: relative;
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 10px;
+  width: 100%;
   margin-bottom: 8px;
   cursor: pointer;
   user-select: none;
@@ -98,14 +123,19 @@ body {
   opacity: 0;
   width: 1px;
   height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
 }
 
 .toggle-ui {
   width: 36px;
+  min-width: 36px;
   height: 20px;
   border-radius: 999px;
   background: #cfd8e1;
-  flex-shrink: 0;
+  flex: 0 0 36px;
   position: relative;
   transition: background 0.18s ease;
 }
@@ -137,8 +167,10 @@ body {
 }
 
 .toggle-label {
+  flex: 1 1 auto;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .hint {
@@ -149,12 +181,14 @@ body {
 }
 
 .field {
+  width: 100%;
   margin-bottom: 10px;
 }
 
 .field label,
 label[for] {
   display: block;
+  width: 100%;
   margin-bottom: 5px;
   font-weight: 600;
   font-size: 12px;
@@ -163,7 +197,10 @@ label[for] {
 
 select,
 textarea {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 10px;
@@ -185,8 +222,9 @@ textarea {
   min-height: 56px;
   max-height: 220px;
   line-height: 1.55;
+  overflow-x: hidden;
   overflow-y: hidden;
-  field-sizing: content;
+  /* Do NOT use field-sizing: content — it can collapse intrinsic popup width */
 }
 
 .model-line {
@@ -202,9 +240,11 @@ code {
   padding: 1px 5px;
   border-radius: 4px;
   color: #2a3a48;
+  word-break: break-all;
 }
 
 .primary {
+  display: block;
   width: 100%;
   border: none;
   border-radius: 8px;
@@ -233,12 +273,15 @@ code {
 }
 
 .result-block {
+  width: 100%;
   margin-top: 12px;
 }
 
 .result {
+  width: 100%;
   min-height: 0;
   max-height: 260px;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 10px 12px;
   border-radius: 8px;

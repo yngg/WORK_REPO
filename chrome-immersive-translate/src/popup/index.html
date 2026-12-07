@@ -2,9 +2,13 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=380, initial-scale=1" />
     <title>沉浸式翻译</title>
     <link rel="stylesheet" href="./popup.css" />
+    <style>
+      /* Inline safety net if popup.css fails to load / is cached stale */
+      html, body { width: 380px; min-width: 380px; max-width: 380px; margin: 0; }
+    </style>
   </head>
   <body>
     <header class="header">
