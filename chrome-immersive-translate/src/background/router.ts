@@ -18,6 +18,7 @@ import {
   noteRequestSuccess,
   resetConsecutive429,
   waitForCooldown,
+  waitForPlatformRpm,
 } from "./rate-limit";
 import { recordFailure, recordSuccess } from "./usage";
 
@@ -138,6 +139,7 @@ export async function translateText(
         for (let attempt = 0; attempt < MAX_RETRIES_PER_PLATFORM; attempt++) {
           if (signal?.aborted) return { ok: false, error: "已取消" };
           await waitForCooldown(signal);
+          await waitForPlatformRpm(platform, signal);
 
           try {
             const result = await callProvider(platform, {

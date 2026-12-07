@@ -151,14 +151,14 @@ async function scheduleTranslate(preferViewport: boolean): Promise<void> {
         ? [...visible, ...rest.slice(0, 12)]
         : [...visible, ...rest.slice(0, 8)].filter((p) => !done.has(p.id));
     } else {
-      targets = visible.length ? visible : rest.slice(0, 4);
+      targets = visible.length ? visible : rest.slice(0, 3);
       // Defer off-viewport work until after viewport batch finishes (no parallel stampede)
       if (rest.length && visible.length && !idlePrefetchScheduled) {
         idlePrefetchScheduled = true;
         requestIdleCallbackSafe(() => {
           idlePrefetchScheduled = false;
           if (!isQueuePaused() && (flags.online || flags.offline)) {
-            void translateList(rest.slice(0, 8), "webpage", false);
+            void translateList(rest.slice(0, 4), "webpage", false);
           }
         });
       }
@@ -211,8 +211,8 @@ async function translateList(
 
   for (const p of items) pending.add(p.id);
 
-  // Small chunks — background concurrency is already capped at 2
-  const chunkSize = 2;
+  // Serialize chunks — background concurrency is 1 + per-platform RPM pacing
+  const chunkSize = 1;
   for (let i = 0; i < items.length; i += chunkSize) {
     if (!flags.online && !flags.offline) break;
     if (isQueuePaused()) {

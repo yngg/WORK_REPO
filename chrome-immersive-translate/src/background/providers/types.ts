@@ -89,26 +89,40 @@ export function classifyHttpError(
     };
   }
   if (status === 429 || status === 402) {
+    const isRpm =
+      /requests?\s*per\s*minute|resource.?exhausted|too many requests|rate.?limit|rpm/i.test(
+        body
+      );
     const isQuota =
-      /quota|billing|plan|exceeded your current quota|daily|limit: 0/i.test(body) &&
-      !/rate.?limit|too many requests|resource.?exhausted/i.test(lower)
-        ? true
-        : /quota exceeded|free_tier|generate_requests_per_day|exceeded your current quota/i.test(
-            body
-          );
-    // Gemini often says "exceeded your current quota" for both RPM and daily — prefer rate_limit if retry-after short
+      !isRpm &&
+      (/quota exceeded|free_tier|generate_requests_per_day|exceeded your current quota|billing|daily.?limit|limit:\s*0/i.test(
+        body
+      ) ||
+        (/quota|billing|plan/i.test(body) &&
+          !/rate.?limit|too many requests|resource.?exhausted/i.test(lower)));
+    // Prefer rate_limit when RPM / resource-exhausted, or Retry-After is short
     const kind: ErrorKind =
-      isQuota && !(retryAfterMs != null && retryAfterMs < 30_000) ? "quota" : "rate_limit";
+      isRpm || (retryAfterMs != null && retryAfterMs < 30_000)
+        ? "rate_limit"
+        : isQuota
+          ? "quota"
+          : "rate_limit";
     if (kind === "quota") {
       return {
         kind,
-        userMessage: `${platform} 配额不足，请检查 Google AI 账单/套餐或稍后再试`,
+        userMessage:
+          platform === "Grok"
+            ? `Grok 配额不足，请检查 xAI 账单/套餐或稍后再试`
+            : `${platform} 配额不足，请检查账单/套餐或稍后再试`,
         retryable: true,
       };
     }
     return {
       kind: "rate_limit",
-      userMessage: `${platform} 请求过于频繁，已降速重试`,
+      userMessage:
+        platform === "Grok"
+          ? `Grok 每分钟请求已达上限，已降速重试`
+          : `${platform} 请求过于频繁，已降速重试`,
       retryable: true,
     };
   }

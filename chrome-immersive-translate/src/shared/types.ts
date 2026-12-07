@@ -163,8 +163,11 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
 
 export const TARGET_LANG = "zh-CN";
 export const DEFAULT_CACHE_MB = 50;
-/** Max parallel provider calls (page-wide). Keep low to avoid 429 stampedes. */
-export const MAX_CONCURRENCY = 2;
+/**
+ * Max parallel provider calls (page-wide).
+ * Keep at 1 so Grok/Gemini RPM pacing is predictable on long articles.
+ */
+export const MAX_CONCURRENCY = 1;
 export const MIN_PARAGRAPH_CHARS = 20;
 
 export interface UsageSummary {

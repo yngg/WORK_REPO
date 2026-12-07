@@ -10,13 +10,14 @@
     <div class="page">
       <header class="hero">
         <h1>沉浸式翻译</h1>
-        <p>账户接入、模型选择、缓存与用量看板</p>
+        <p>配置云端平台、模型与缓存 · 密钥仅存本机</p>
       </header>
 
       <section class="card">
         <h2>路由说明</h2>
         <p class="note">
-          无余额信息时优先级：<strong>Gemini → Cursor → Grok → OpenAI</strong>。未配置或不可用的平台自动跳过；失败时提示并降级。
+          优先级：<strong>Gemini → Cursor → Grok → OpenAI</strong>。未配置或不可用的平台自动跳过；失败时提示并降级。
+          长文翻译会自动限速（尤其 Grok 约 40 次/分钟），避免触发 429。
         </p>
       </section>
 
@@ -134,8 +135,8 @@
 
       <section class="card">
         <h2>关于</h2>
-        <p>版本 <strong>1.0.1</strong> · Manifest V3 · 目标语言：简体中文</p>
-        <p class="note">不做 PDF / 视频 / EPUB。译文下方以脚注显示实际模型 ID。</p>
+        <p>版本 <strong>1.0.2</strong> · Manifest V3 · 目标语言：简体中文</p>
+        <p class="note">不做 PDF / 视频 / EPUB。译文下方以脚注显示实际模型 ID。支持 x.com / twitter.com 长文正文提取。</p>
       </section>
 
       <div class="actions">

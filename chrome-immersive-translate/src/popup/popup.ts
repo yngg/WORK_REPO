@@ -19,6 +19,9 @@ const fallbackNote = document.getElementById("fallback-note") as HTMLElement;
 const errorEl = document.getElementById("error") as HTMLElement;
 const openOptions = document.getElementById("open-options") as HTMLAnchorElement;
 
+const INPUT_MIN = 56;
+const INPUT_MAX = 220;
+
 let settings: Settings | null = null;
 let tabId: number | null = null;
 
@@ -53,6 +56,31 @@ async function main(): Promise<void> {
   onlineToggle.addEventListener("change", () => void setTabFlags());
   offlineToggle.addEventListener("change", () => void setTabFlags());
   translateBtn.addEventListener("click", () => void runTranslate());
+
+  input.addEventListener("input", () => autosizeInput());
+  // Enter+Cmd/Ctrl to translate
+  input.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      void runTranslate();
+    }
+  });
+  autosizeInput();
+  syncResultEmpty();
+}
+
+function autosizeInput(): void {
+  input.style.height = "auto";
+  const next = Math.min(INPUT_MAX, Math.max(INPUT_MIN, input.scrollHeight));
+  input.style.height = `${next}px`;
+  input.style.overflowY = input.scrollHeight > INPUT_MAX ? "auto" : "hidden";
+}
+
+function syncResultEmpty(): void {
+  const has =
+    !!resultEl.querySelector(".result-text")?.textContent?.trim() ||
+    !!resultEl.querySelector(".result-model-footnote");
+  resultEl.classList.toggle("is-empty", !has);
 }
 
 function updateModelLabel(): void {
@@ -63,6 +91,10 @@ function updateModelLabel(): void {
 
 function renderResult(translation: string, modelId?: string): void {
   resultEl.replaceChildren();
+  if (!translation && !modelId) {
+    syncResultEmpty();
+    return;
+  }
   const text = document.createElement("span");
   text.className = "result-text";
   text.textContent = translation;
@@ -74,6 +106,7 @@ function renderResult(translation: string, modelId?: string): void {
     mark.title = `模型 ${modelId}`;
     resultEl.appendChild(mark);
   }
+  syncResultEmpty();
 }
 
 async function setTabFlags(): Promise<void> {
@@ -102,6 +135,7 @@ async function runTranslate(): Promise<void> {
   translateBtn.disabled = true;
   translateBtn.textContent = "翻译中…";
   resultEl.replaceChildren();
+  syncResultEmpty();
 
   try {
     const preferredPlatform = platformSelect.value as Platform;
