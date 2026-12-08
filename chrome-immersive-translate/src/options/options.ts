@@ -10,6 +10,8 @@ import {
 } from "../shared/types";
 
 const PLATFORMS = PLATFORM_ORDER;
+/** Preserve popup lastPlatform across options saves. */
+let preservedLastPlatform: Settings["lastPlatform"];
 
 async function main(): Promise<void> {
   const redirectHint = document.getElementById("oauth-redirect-hint");
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
 }
 
 function fillForm(settings: Settings): void {
+  preservedLastPlatform = settings.lastPlatform;
   (document.getElementById("google-oauth-client-id") as HTMLInputElement).value =
     settings.googleOAuthClientId || "";
   for (const p of PLATFORMS) {
@@ -107,6 +110,7 @@ function readForm(): Settings {
     googleOAuthClientId: (
       document.getElementById("google-oauth-client-id") as HTMLInputElement
     ).value.trim(),
+    lastPlatform: preservedLastPlatform,
   };
 }
 

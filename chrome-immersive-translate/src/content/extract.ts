@@ -4,7 +4,6 @@ const EXCLUDE_TAGS = new Set([
   "NAV",
   "ASIDE",
   "FOOTER",
-  "HEADER",
   "SCRIPT",
   "STYLE",
   "NOSCRIPT",
@@ -28,22 +27,62 @@ interface SiteHint {
   selectors: string[];
   /** Extra block selectors for sites that put prose in divs/spans */
   blockExtra?: string;
+  /** Skip ancestor header check (X articles nest body under complex chrome) */
+  allowInHeader?: boolean;
 }
 
 const SITE_HINTS: SiteHint[] = [
   {
     host: /(^|\.)(x|twitter)\.com$/i,
     selectors: [
+      '[data-testid="twitterArticleRichTextView"]',
+      '[data-testid="longformRichTextComponent"]',
+      '[data-testid="twitterArticleReadView"]',
+      '[data-testid="twitterArticleReader"]',
+      '[data-article-part="body"]',
       '[data-testid="twitterArticle"]',
       'div[data-testid="primaryColumn"] article',
-      'article[data-testid="tweet"]',
       "article",
       "main",
       '[role="main"]',
     ],
-    // X articles often use dir=auto / dir=ltr divs instead of <p>
-    blockExtra:
-      '[data-testid="tweetText"], [data-testid="article-detail"] div[dir="auto"], [data-testid="article-detail"] div[dir="ltr"], article div[dir="auto"], article div[dir="ltr"]',
+    // X long-form: semantic HTML chunks + dir=auto divs + data-block
+    blockExtra: [
+      '[data-testid="tweetText"]',
+      '[data-testid="twitter-article-title"]',
+      '[data-block="true"]',
+      "[data-article-body-html] > p",
+      "[data-article-body-html] > h1",
+      "[data-article-body-html] > h2",
+      "[data-article-body-html] > h3",
+      "[data-article-body-html] > h4",
+      "[data-article-body-html] > blockquote",
+      "[data-article-body-html] > ul > li",
+      "[data-article-body-html] > ol > li",
+      '[data-testid="twitterArticleRichTextView"] p',
+      '[data-testid="twitterArticleRichTextView"] h1',
+      '[data-testid="twitterArticleRichTextView"] h2',
+      '[data-testid="twitterArticleRichTextView"] h3',
+      '[data-testid="twitterArticleRichTextView"] h4',
+      '[data-testid="twitterArticleRichTextView"] blockquote',
+      '[data-testid="twitterArticleRichTextView"] li',
+      '[data-testid="twitterArticleRichTextView"] div[dir="auto"]',
+      '[data-testid="twitterArticleRichTextView"] div[dir="ltr"]',
+      '[data-testid="longformRichTextComponent"] p',
+      '[data-testid="longformRichTextComponent"] h1',
+      '[data-testid="longformRichTextComponent"] h2',
+      '[data-testid="longformRichTextComponent"] h3',
+      '[data-testid="longformRichTextComponent"] div[dir="auto"]',
+      '[data-testid="longformRichTextComponent"] div[dir="ltr"]',
+      '[data-article-part="body"] p',
+      '[data-article-part="body"] h1',
+      '[data-article-part="body"] h2',
+      '[data-article-part="body"] h3',
+      '[data-article-part="body"] div[dir="auto"]',
+      'article div[dir="auto"]',
+      'article div[dir="ltr"]',
+    ].join(", "),
+    allowInHeader: true,
   },
   {
     host: /semianalysis\.com$/i,
@@ -77,6 +116,15 @@ const BLOCK_SELECTOR =
 const X_CHROME_CLOSEST =
   '[data-testid="sidebarColumn"], [data-testid="placementTracking"], [aria-label="Trending"], [data-testid="DashButton_ProfileIcon_Link"], nav[role="navigation"]';
 
+const X_ARTICLE_ROOT_SEL = [
+  '[data-testid="twitterArticleRichTextView"]',
+  '[data-testid="longformRichTextComponent"]',
+  '[data-testid="twitterArticleReadView"]',
+  '[data-testid="twitterArticleReader"]',
+  '[data-article-part="body"]',
+  '[data-testid="twitterArticle"]',
+].join(", ");
+
 export interface ExtractedParagraph {
   id: string;
   el: HTMLElement;
@@ -90,30 +138,72 @@ function nextId(): string {
   return `imt-p-${idCounter}`;
 }
 
-function isExcluded(el: Element): boolean {
-  if (EXCLUDE_TAGS.has(el.tagName)) return true;
-  if (el.closest("[data-imt-translation],[data-imt-placeholder],[data-imt-root]")) return true;
-  if (el.closest(X_CHROME_CLOSEST)) return true;
-  const idClass = `${el.id} ${el.className}`;
-  if (typeof idClass === "string" && EXCLUDE_RE.test(idClass)) return true;
-  const style = window.getComputedStyle(el);
-  if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
-    return true;
-  }
-  return false;
-}
-
 function activeSiteHint(): SiteHint | undefined {
   const host = location.hostname;
   return SITE_HINTS.find((h) => h.host.test(host));
 }
 
+function isXHost(): boolean {
+  return /(^|\.)(x|twitter)\.com$/i.test(location.hostname);
+}
+
+/** True when X Article long-form DOM is present (works for fixtures too). */
+function hasXArticleDom(root: ParentNode = document): boolean {
+  return !!root.querySelector(X_ARTICLE_ROOT_SEL);
+}
+
+function isExcluded(el: Element): boolean {
+  if (EXCLUDE_TAGS.has(el.tagName)) return true;
+  if (el.closest("[data-imt-translation],[data-imt-placeholder],[data-imt-root]")) return true;
+  if (el.closest(X_CHROME_CLOSEST)) return true;
+  // Skip X non-prose widgets inside article
+  if (
+    el.closest(
+      '[data-testid="tweetPhoto"], [data-testid="markdown-code-block"], [data-testid="placementTracking"]'
+    )
+  ) {
+    return true;
+  }
+  const idClass = `${el.id} ${el.className}`;
+  if (typeof idClass === "string" && EXCLUDE_RE.test(idClass)) return true;
+  try {
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") {
+      return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
+}
+
+function inChromeChrome(el: Element): boolean {
+  const hint = activeSiteHint();
+  // Do not treat <header> as skip on X — article title/body often sit under complex wrappers
+  if (hint?.allowInHeader || isXHost() || hasXArticleDom()) {
+    return !!el.closest(
+      "nav, aside, footer, [role=navigation], [role=complementary], " + X_CHROME_CLOSEST
+    );
+  }
+  return !!el.closest(
+    "nav, aside, footer, header, [role=navigation], [role=complementary], " + X_CHROME_CLOSEST
+  );
+}
+
 function findRoot(): Element {
+  // Prefer X Article rich-text root even off x.com (fixtures / embeds)
+  if (hasXArticleDom()) {
+    for (const sel of X_ARTICLE_ROOT_SEL.split(",")) {
+      const node = document.querySelector(sel.trim());
+      if (node && (node.textContent?.trim().length ?? 0) > 40) return node;
+    }
+  }
+
   const hint = activeSiteHint();
   if (hint) {
     for (const sel of hint.selectors) {
       const node = document.querySelector(sel);
-      if (node && (node.textContent?.trim().length ?? 0) > 120) return node;
+      if (node && (node.textContent?.trim().length ?? 0) > 80) return node;
     }
   }
 
@@ -150,7 +240,11 @@ function shouldSkipText(text: string): boolean {
   const t = text.replace(/\s+/g, " ").trim();
   if (t.length < MIN_PARAGRAPH_CHARS && !hasSentencePunctuation(t)) return true;
   if (t.length < 8) return true;
-  if (/^(home|menu|skip to|sign in|log in|subscribe|repost|reply|like|share|follow)/i.test(t)) {
+  if (
+    /^(home|menu|skip to|sign in|log in|subscribe|repost|reply|like|share|follow|posts?|replies|media|likes)$/i.test(
+      t
+    )
+  ) {
     return true;
   }
   return false;
@@ -163,7 +257,6 @@ function isMostlyLinks(el: HTMLElement): boolean {
     .map((a) => a.textContent ?? "")
     .join("").length;
   const total = el.textContent?.length ?? 1;
-  // Allow longer X paragraphs that contain several @mentions / t.co links
   if (total >= 160) return linkText / total > 0.85;
   return linkText / total > 0.7 && total < 120;
 }
@@ -174,15 +267,18 @@ function isLeafProseBlock(el: HTMLElement): boolean {
   if (tag === "P" || tag === "LI" || tag === "BLOCKQUOTE" || /^H[1-6]$/.test(tag)) {
     return true;
   }
-  // Nested dir=auto divs: keep the deepest that still has enough text
+  if (el.getAttribute("data-block") === "true") return true;
+
   for (const child of el.children) {
     if (!(child instanceof HTMLElement)) continue;
     if (
-      (child.tagName === "DIV" || child.tagName === "P" || child.tagName === "BLOCKQUOTE") &&
+      (child.tagName === "DIV" ||
+        child.tagName === "P" ||
+        child.tagName === "BLOCKQUOTE" ||
+        /^H[1-6]$/.test(child.tagName)) &&
       (child.innerText || child.textContent || "").replace(/\s+/g, " ").trim().length >=
         MIN_PARAGRAPH_CHARS
     ) {
-      // Child looks like its own paragraph — skip parent
       return false;
     }
   }
@@ -192,23 +288,76 @@ function isLeafProseBlock(el: HTMLElement): boolean {
 function blockSelectorForPage(): string {
   const hint = activeSiteHint();
   if (hint?.blockExtra) return `${BLOCK_SELECTOR}, ${hint.blockExtra}`;
-  // Generic: also pick substantial dir=auto divs inside article/main
+  if (hasXArticleDom()) {
+    const xHint = SITE_HINTS.find((h) => h.blockExtra && h.allowInHeader);
+    if (xHint?.blockExtra) return `${BLOCK_SELECTOR}, ${xHint.blockExtra}`;
+  }
   return `${BLOCK_SELECTOR}, article div[dir="auto"], article div[dir="ltr"], main div[dir="auto"], [role=article] div[dir="auto"]`;
 }
 
 /**
- * Fallback: walk article/main for block-level containers with substantial
- * direct prose that standard selectors missed (common on X long-form).
+ * Walk X article rich-text roots for body paragraphs (div/p/h*) that
+ * standard site chrome would otherwise miss.
  */
+function collectXArticleBlocks(scope: Element, already: WeakSet<HTMLElement>): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const roots = scope.querySelectorAll(X_ARTICLE_ROOT_SEL);
+  const hosts = roots.length
+    ? roots
+    : scope.matches?.(X_ARTICLE_ROOT_SEL)
+      ? ([scope] as unknown as NodeListOf<Element>)
+      : scope.querySelectorAll("article, main, [role=article]");
+
+  for (const host of hosts) {
+    const candidates = host.querySelectorAll(
+      "p, h1, h2, h3, h4, h5, h6, blockquote, li, div[dir], [data-block='true'], [data-article-body-html] > *"
+    );
+    for (const node of candidates) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (already.has(node)) continue;
+      if (isExcluded(node)) continue;
+      if (inChromeChrome(node)) continue;
+      if (!isLeafProseBlock(node)) continue;
+      const display = window.getComputedStyle(node).display;
+      if (display === "inline" || display === "contents") continue;
+      const text = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
+      if (shouldSkipText(text)) continue;
+      if (text.length < 24 && !hasSentencePunctuation(text) && !/^h[1-6]$/i.test(node.tagName)) {
+        continue;
+      }
+      if (isMostlyLinks(node)) continue;
+      out.push(node);
+    }
+
+    // Also: direct prose divs under rich text with no dir attr (newer X client)
+    for (const node of host.querySelectorAll("div")) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (already.has(node) || out.includes(node)) continue;
+      if (isExcluded(node) || inChromeChrome(node)) continue;
+      if (!isLeafProseBlock(node)) continue;
+      // Must be under article body, not a random toolbar
+      if (!node.closest(X_ARTICLE_ROOT_SEL) && !node.closest("article")) continue;
+      const text = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
+      if (text.length < 40) continue;
+      if (shouldSkipText(text) || isMostlyLinks(node)) continue;
+      // Avoid grabbing huge wrappers
+      if (text.length > 4000) continue;
+      if (node.children.length > 8) continue;
+      out.push(node);
+    }
+  }
+  return out;
+}
+
 function collectExtraProseDivs(scope: Element, already: WeakSet<HTMLElement>): HTMLElement[] {
+  if (isXHost() || hasXArticleDom(scope) || hasXArticleDom(document)) {
+    return collectXArticleBlocks(scope, already);
+  }
+
   const out: HTMLElement[] = [];
   const hosts =
-    scope.querySelectorAll(
-      "article, [role=article], [data-testid='twitterArticle'], [data-testid='article-detail'], main"
-    ).length > 0
-      ? scope.querySelectorAll(
-          "article, [role=article], [data-testid='twitterArticle'], [data-testid='article-detail'], main"
-        )
+    scope.querySelectorAll("article, [role=article], main").length > 0
+      ? scope.querySelectorAll("article, [role=article], main")
       : ([scope] as unknown as NodeListOf<Element>);
 
   for (const host of hosts) {
@@ -217,19 +366,14 @@ function collectExtraProseDivs(scope: Element, already: WeakSet<HTMLElement>): H
       if (!(node instanceof HTMLElement)) continue;
       if (already.has(node)) continue;
       if (isExcluded(node)) continue;
-      if (node.closest("nav, aside, footer, header, [role=navigation], [role=complementary]")) {
-        continue;
-      }
-      if (node.closest(X_CHROME_CLOSEST)) continue;
+      if (inChromeChrome(node)) continue;
       if (!isLeafProseBlock(node)) continue;
-      // Prefer display:block / list-item; skip flex icon rows
       const display = window.getComputedStyle(node).display;
       if (display === "inline" || display === "contents") continue;
       const text = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
       if (shouldSkipText(text)) continue;
       if (text.length < 40 && !hasSentencePunctuation(text)) continue;
       if (isMostlyLinks(node)) continue;
-      // Skip tiny chrome chips
       if (node.children.length > 12 && text.length < 80) continue;
       out.push(node);
     }
@@ -247,10 +391,7 @@ export function extractParagraphs(root?: Element): ExtractedParagraph[] {
   const consider = (node: HTMLElement): void => {
     if (seen.has(node)) return;
     if (isExcluded(node)) return;
-    if (node.closest("nav, aside, footer, header, [role=navigation], [role=complementary]")) {
-      return;
-    }
-    if (node.closest(X_CHROME_CLOSEST)) return;
+    if (inChromeChrome(node)) return;
     if (!isLeafProseBlock(node)) return;
     if (isMostlyLinks(node)) return;
 
@@ -278,7 +419,6 @@ export function extractParagraphs(root?: Element): ExtractedParagraph[] {
     if (node instanceof HTMLElement) consider(node);
   }
 
-  // X / div-heavy articles: pick up body prose the selector missed
   for (const node of collectExtraProseDivs(scope, seen)) {
     consider(node);
   }

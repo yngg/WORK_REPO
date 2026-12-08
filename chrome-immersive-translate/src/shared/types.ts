@@ -26,6 +26,8 @@ export interface Settings {
   onlineTranslateDefault: boolean;
   /** Google OAuth client ID for Gemini (user-created Chrome/Desktop client). */
   googleOAuthClientId: string;
+  /** Last platform chosen in popup manual translate (must still be enabled to restore). */
+  lastPlatform?: Platform;
 }
 
 export interface TabState {

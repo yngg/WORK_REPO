@@ -67,17 +67,7 @@ async function handleMessage(
         abortControllers.get(next.tabId)?.abort();
         abortControllers.delete(next.tabId);
       }
-      try {
-        await chrome.tabs.sendMessage(next.tabId, {
-          type: "CONTENT_STATUS",
-          payload: {
-            online: next.onlineEnabled,
-            offline: next.offlinePrefetchEnabled,
-          },
-        });
-      } catch {
-        /* ignore */
-      }
+      await pushContentStatus(next.tabId, next.onlineEnabled, next.offlinePrefetchEnabled);
       return { ok: true, data: next };
     }
 
@@ -184,6 +174,42 @@ async function handleMessage(
 
     default:
       return { ok: false, error: "未知消息类型" };
+  }
+}
+
+/** Ensure content script is present, then push online/offline flags. */
+async function pushContentStatus(
+  tabId: number,
+  online: boolean,
+  offline: boolean
+): Promise<void> {
+  const payload = { type: "CONTENT_STATUS" as const, payload: { online, offline } };
+
+  const trySend = (): Promise<boolean> =>
+    new Promise((resolve) => {
+      chrome.tabs.sendMessage(tabId, payload, () => {
+        resolve(!chrome.runtime.lastError);
+      });
+    });
+
+  if (await trySend()) return;
+
+  // Content script missing (SPA nav / cold load) — inject then retry
+  try {
+    await chrome.scripting.insertCSS({ target: { tabId }, files: ["content.css"] });
+  } catch {
+    /* css may already be present */
+  }
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+  } catch (e) {
+    console.warn("[沉浸式翻译] 无法注入 content script", e);
+    return;
+  }
+  // Brief yield for listener registration
+  await new Promise((r) => setTimeout(r, 80));
+  if (!(await trySend())) {
+    console.warn("[沉浸式翻译] CONTENT_STATUS 仍未送达 tab", tabId);
   }
 }
 

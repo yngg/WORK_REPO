@@ -1,6 +1,8 @@
 import { sendMessage } from "../shared/messaging";
 import {
   DEFAULT_MODELS,
+  PLATFORM_LABELS,
+  PLATFORM_ORDER,
   type Platform,
   type Settings,
   type TabState,
@@ -36,6 +38,8 @@ async function main(): Promise<void> {
     settings = settingsResp.data;
   }
 
+  fillPlatformSelect();
+
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = tab?.id ?? null;
 
@@ -51,14 +55,16 @@ async function main(): Promise<void> {
   }
 
   updateModelLabel();
-  platformSelect.addEventListener("change", updateModelLabel);
+  platformSelect.addEventListener("change", () => {
+    updateModelLabel();
+    void persistLastPlatform();
+  });
 
   onlineToggle.addEventListener("change", () => void setTabFlags());
   offlineToggle.addEventListener("change", () => void setTabFlags());
   translateBtn.addEventListener("click", () => void runTranslate());
 
   input.addEventListener("input", () => autosizeInput());
-  // Enter+Cmd/Ctrl to translate
   input.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
       e.preventDefault();
@@ -67,6 +73,51 @@ async function main(): Promise<void> {
   });
   autosizeInput();
   syncResultEmpty();
+}
+
+/** Platforms the user enabled in settings (and that can appear in routing). */
+function enabledPlatforms(): Platform[] {
+  if (!settings) return [...PLATFORM_ORDER];
+  return PLATFORM_ORDER.filter((p) => settings!.platforms[p]?.enabled !== false);
+}
+
+function fillPlatformSelect(): void {
+  const enabled = enabledPlatforms();
+  platformSelect.innerHTML = "";
+
+  if (!enabled.length) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "请先在设置中启用平台";
+    platformSelect.appendChild(opt);
+    platformSelect.disabled = true;
+    translateBtn.disabled = true;
+    modelIdEl.textContent = "—";
+    return;
+  }
+
+  platformSelect.disabled = false;
+  for (const p of enabled) {
+    const opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = PLATFORM_LABELS[p];
+    platformSelect.appendChild(opt);
+  }
+
+  const last = settings?.lastPlatform;
+  if (last && enabled.includes(last)) {
+    platformSelect.value = last;
+  } else {
+    platformSelect.value = enabled[0]!;
+  }
+}
+
+async function persistLastPlatform(): Promise<void> {
+  if (!settings) return;
+  const p = platformSelect.value as Platform;
+  if (!p || !PLATFORM_ORDER.includes(p)) return;
+  settings.lastPlatform = p;
+  await sendMessage({ type: "SAVE_SETTINGS", payload: settings });
 }
 
 function autosizeInput(): void {
@@ -85,6 +136,10 @@ function syncResultEmpty(): void {
 
 function updateModelLabel(): void {
   const p = platformSelect.value as Platform;
+  if (!p) {
+    modelIdEl.textContent = "—";
+    return;
+  }
   const id = settings?.platforms[p]?.modelId ?? DEFAULT_MODELS[p];
   modelIdEl.textContent = id;
 }
@@ -132,13 +187,20 @@ async function runTranslate(): Promise<void> {
     return;
   }
 
+  const preferredPlatform = platformSelect.value as Platform;
+  if (!preferredPlatform) {
+    errorEl.textContent = "请先在设置中启用至少一个平台";
+    errorEl.classList.remove("hidden");
+    return;
+  }
+
   translateBtn.disabled = true;
   translateBtn.textContent = "翻译中…";
   resultEl.replaceChildren();
   syncResultEmpty();
 
   try {
-    const preferredPlatform = platformSelect.value as Platform;
+    await persistLastPlatform();
     const resp = await sendMessage<TranslateResult>({
       type: "TRANSLATE",
       payload: {

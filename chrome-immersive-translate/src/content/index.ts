@@ -44,7 +44,12 @@ async function init(): Promise<void> {
     if (msg?.type === "GET_CONTENT_STATS") {
       sendResponse({
         ok: true,
-        data: { injected: countInjected(), pending: pending.size, done: done.size },
+        data: {
+          injected: countInjected(),
+          pending: pending.size,
+          done: done.size,
+          extracted: extractParagraphs().length,
+        },
       });
       return true;
     }
@@ -59,6 +64,16 @@ async function init(): Promise<void> {
     });
   } else {
     await applyFlags({ online: false, offline: false });
+  }
+
+  // X/Twitter SPA: article body often mounts after first paint — re-scan a few times
+  if (/(^|\.)(x|twitter)\.com$/i.test(location.hostname)) {
+    const delays = [800, 2000, 4000, 7000];
+    for (const ms of delays) {
+      window.setTimeout(() => {
+        if (flags.online || flags.offline) void scheduleTranslate(true);
+      }, ms);
+    }
   }
 
   window.addEventListener("pagehide", cleanup, { once: true });
@@ -165,9 +180,25 @@ async function scheduleTranslate(preferViewport: boolean): Promise<void> {
     }
 
     const mode: TranslateMode = flags.offline ? "offline_prefetch" : "webpage";
-    const preferCacheOnly = !navigator.onLine;
+    // Online toggle means live translate even if browser reports offline briefly
+    const preferCacheOnly = !navigator.onLine && !flags.online;
 
     await translateList(targets, mode, preferCacheOnly);
+
+    // Finish any marked body units still missing a translation node (SPA / partial batches)
+    if ((flags.online || flags.offline) && !isQueuePaused()) {
+      const orphans = extractParagraphs().filter((p) => {
+        if (done.has(p.id) || pending.has(p.id)) return false;
+        const next = p.el.nextElementSibling;
+        if (next?.hasAttribute("data-imt-translation") || next?.hasAttribute("data-imt-placeholder")) {
+          return false;
+        }
+        return p.text.length >= 40;
+      });
+      if (orphans.length) {
+        await translateList(orphans.slice(0, 12), mode, preferCacheOnly);
+      }
+    }
   } finally {
     running = false;
   }

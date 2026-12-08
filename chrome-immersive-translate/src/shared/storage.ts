@@ -57,6 +57,7 @@ export async function getSettings(): Promise<Settings> {
     ...stored,
     platforms,
     googleOAuthClientId: stored.googleOAuthClientId ?? "",
+    lastPlatform: stored.lastPlatform,
   };
   if (migrated) {
     await chrome.storage.local.set({ [SETTINGS_KEY]: settings });
