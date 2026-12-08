@@ -23,7 +23,10 @@ async function translateMock(
       userMessage: `${platform === "gemini" ? "Gemini" : platform} 请求过于频繁，已降速重试`,
     });
   }
-  await new Promise((r) => setTimeout(r, 40 + Math.random() * 60));
+  // mock:slow — longer delay so UI can show pending skeletons mid-flight
+  const delay =
+    key === "mock:slow" ? 1200 + Math.random() * 400 : 40 + Math.random() * 60;
+  await new Promise((r) => setTimeout(r, delay));
   const translation = mockTranslateToZh(args.text);
   return {
     translation,

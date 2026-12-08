@@ -190,8 +190,8 @@ async function main() {
       platforms: {
         gemini: { apiKey: "mock", modelId: "gemini-3.8-flash", enabled: false },
         cursor: { apiKey: "", modelId: "cursor-fast", enabled: false, baseUrl: "" },
-        grok: { apiKey: "mock", modelId: "grok-2-latest", enabled: true },
-        openai: { apiKey: "mock", modelId: "gpt-4o", enabled: true },
+        grok: { apiKey: "mock:slow", modelId: "grok-2-latest", enabled: true },
+        openai: { apiKey: "mock:slow", modelId: "gpt-4o", enabled: true },
       },
       cacheLimitMb: 50,
       onlineTranslateDefault: false,
@@ -285,29 +285,34 @@ async function main() {
   let sample = "";
   let marked = 0;
   let sidebarHit = false;
-  for (let i = 0; i < 60; i++) {
-    await sleep(500);
+  let progressShot = false;
+
+  for (let i = 0; i < 80; i++) {
+    await sleep(250);
     const stats = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll("[data-imt-translation]")];
-      const texts = nodes.map(
-        (n) => n.querySelector(".imt-translation-text")?.textContent || n.textContent || ""
+      const texts = [...document.querySelectorAll(".imt-translation-text")].map(
+        (n) => n.textContent || ""
       );
       const zh = texts.filter((t) => /[\u4e00-\u9fff]/.test(t));
-      const markedEls = [...document.querySelectorAll("[data-imt-id]")];
-      // Body prose units we care about (exclude short headings)
-      const bodyMarked = markedEls.filter((el) => {
-        const t = (el.innerText || "").replace(/\s+/g, " ").trim();
-        return t.length >= 40;
-      });
+      const sk = document.querySelectorAll("[data-imt-skeleton],.imt-skeleton").length;
+      const spinner = document.querySelector(".imt-skeleton-spinner");
+      const spinColor = spinner ? getComputedStyle(spinner).borderTopColor : "";
+      const badText = [
+        ...document.querySelectorAll(".imt-skeleton,.imt-placeholder,[data-imt-skeleton]"),
+      ].some((n) => /占位|placeholder/i.test(n.textContent || ""));
       return {
-        injected: nodes.length,
+        injected: document.querySelectorAll(
+          "[data-imt-translation]:not([data-imt-skeleton]),[data-imt-skeleton]"
+        ).length,
         zhCount: zh.length,
         sample: zh[0]?.slice(0, 100) || texts[0]?.slice(0, 100) || "",
-        marked: markedEls.length,
-        bodyMarked: bodyMarked.length,
+        marked: document.querySelectorAll("[data-imt-id]").length,
         sidebarHit: !!document
           .querySelector("[data-testid=sidebarColumn]")
           ?.querySelector("[data-imt-translation]"),
+        sk,
+        spinColor,
+        badText,
       };
     });
     injected = stats.injected;
@@ -315,9 +320,32 @@ async function main() {
     sample = stats.sample;
     marked = stats.marked;
     sidebarHit = stats.sidebarHit;
-    // Wait until most body paragraphs have Chinese translations
+
+    // 方案 C mid-flight proof: Chinese filled + pending static skeleton (+ spinner)
+    if (!progressShot && stats.sk >= 1 && stats.zhCount >= 1 && !stats.badText) {
+      await page.screenshot({
+        path: resolve(mediaDir, "progress-c-live.png"),
+        fullPage: true,
+      });
+      record(
+        "C-progress-live",
+        true,
+        `sk=${stats.sk} zh=${stats.zhCount} spinner=${stats.spinColor}`
+      );
+      progressShot = true;
+    }
+
     if (stats.zhCount >= 4 && stats.injected >= 4 && !stats.sidebarHit) break;
   }
+
+  if (!progressShot) {
+    await page.screenshot({
+      path: resolve(mediaDir, "progress-c-live.png"),
+      fullPage: true,
+    });
+    record("C-progress-live", false, "did not catch mixed skeleton+zh state");
+  }
+
   record("A-no-sidebar", !sidebarHit, `sidebarHit=${sidebarHit}`);
 
   await page.screenshot({

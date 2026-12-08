@@ -154,7 +154,13 @@ function hasXArticleDom(root: ParentNode = document): boolean {
 
 function isExcluded(el: Element): boolean {
   if (EXCLUDE_TAGS.has(el.tagName)) return true;
-  if (el.closest("[data-imt-translation],[data-imt-placeholder],[data-imt-root]")) return true;
+  if (
+    el.closest(
+      "[data-imt-translation],[data-imt-skeleton],[data-imt-placeholder],[data-imt-root],.imt-skeleton"
+    )
+  ) {
+    return true;
+  }
   if (el.closest(X_CHROME_CLOSEST)) return true;
   // Skip X non-prose widgets inside article
   if (

@@ -1,7 +1,7 @@
 import { shortModelLabel } from "../shared/model-label";
 
 const ATTR_TRANS = "data-imt-translation";
-const ATTR_PLACE = "data-imt-placeholder";
+const ATTR_SKELETON = "data-imt-skeleton";
 const ATTR_MODEL = "data-imt-model";
 
 /** Coalesce identical toasts: at most one visible per key within this window. */
@@ -24,6 +24,11 @@ function fillTranslationNode(
   meta?: { modelId?: string; platform?: string; fromCache?: boolean }
 ): void {
   node.replaceChildren();
+  node.className = "imt-translation";
+  node.removeAttribute(ATTR_SKELETON);
+  node.removeAttribute("aria-busy");
+  node.setAttribute(ATTR_TRANS, "1");
+
   const text = document.createElement("span");
   text.className = "imt-translation-text";
   text.textContent = translation;
@@ -43,50 +48,110 @@ function fillTranslationNode(
   }
 }
 
+function fillSkeletonNode(node: HTMLElement, kind: "pending" | "miss"): void {
+  node.replaceChildren();
+  node.removeAttribute(ATTR_TRANS);
+  node.removeAttribute(ATTR_MODEL);
+  node.setAttribute(ATTR_SKELETON, kind);
+  node.className =
+    kind === "miss" ? "imt-translation imt-skeleton imt-skeleton--miss" : "imt-translation imt-skeleton";
+  node.setAttribute("aria-busy", kind === "pending" ? "true" : "false");
+  node.setAttribute("aria-hidden", "false");
+
+  // Static gray bars only — no「占位」text, no shimmer on bars
+  const widths = kind === "miss" ? ["72%", "48%"] : ["88%", "74%", "56%"];
+  for (const w of widths) {
+    const bar = document.createElement("span");
+    bar.className = "imt-skeleton-bar";
+    bar.style.width = w;
+    bar.setAttribute("aria-hidden", "true");
+    node.appendChild(bar);
+  }
+
+  // Small spinning circle is OK for pending (not for cache-miss)
+  if (kind === "pending") {
+    const spin = document.createElement("span");
+    spin.className = "imt-skeleton-spinner";
+    spin.setAttribute("aria-hidden", "true");
+    node.appendChild(spin);
+  }
+}
+
+function nextImtNode(el: HTMLElement): HTMLElement | null {
+  const next = el.nextElementSibling as HTMLElement | null;
+  if (!next) return null;
+  if (next.hasAttribute(ATTR_TRANS) || next.hasAttribute(ATTR_SKELETON)) return next;
+  // Legacy attribute from older builds
+  if (next.hasAttribute("data-imt-placeholder")) return next;
+  return null;
+}
+
+/**
+ * 方案 C: static empty skeleton under the original while translation is pending.
+ * No shimmer, no「占位」/placeholder text.
+ */
+export function insertSkeleton(el: HTMLElement, kind: "pending" | "miss" = "pending"): void {
+  let node = nextImtNode(el);
+  if (node?.hasAttribute(ATTR_TRANS) && !node.hasAttribute(ATTR_SKELETON)) {
+    // Already have real translation — don't overwrite
+    return;
+  }
+  if (node) {
+    fillSkeletonNode(node, kind);
+    return;
+  }
+  node = document.createElement("div");
+  fillSkeletonNode(node, kind);
+  el.insertAdjacentElement("afterend", node);
+}
+
 export function insertTranslation(
   el: HTMLElement,
   translation: string,
   meta?: { modelId?: string; platform?: string; fromCache?: boolean }
 ): void {
-  removePlaceholder(el);
-  let node = el.nextElementSibling as HTMLElement | null;
-  if (node?.hasAttribute(ATTR_TRANS)) {
+  let node = nextImtNode(el);
+  if (node) {
     fillTranslationNode(node, translation, meta);
   } else {
     node = document.createElement("div");
-    node.setAttribute(ATTR_TRANS, "1");
-    node.className = "imt-translation";
     fillTranslationNode(node, translation, meta);
     el.insertAdjacentElement("afterend", node);
   }
 }
 
-export function insertPlaceholder(el: HTMLElement, message = "未缓存 / 缓存不足"): void {
-  removeTranslation(el);
-  let node = el.nextElementSibling as HTMLElement | null;
-  if (node?.hasAttribute(ATTR_PLACE)) {
-    node.textContent = message;
-    return;
-  }
-  node = document.createElement("div");
-  node.setAttribute(ATTR_PLACE, "1");
-  node.className = "imt-placeholder";
-  node.textContent = message;
-  el.insertAdjacentElement("afterend", node);
+/** Offline / cache miss: quiet static skeleton, still no label text. */
+export function insertPlaceholder(el: HTMLElement, _message?: string): void {
+  insertSkeleton(el, "miss");
 }
 
 export function removeTranslation(el: HTMLElement): void {
-  const next = el.nextElementSibling as HTMLElement | null;
-  if (next?.hasAttribute(ATTR_TRANS)) next.remove();
+  const next = nextImtNode(el);
+  if (next?.hasAttribute(ATTR_TRANS) && !next.hasAttribute(ATTR_SKELETON)) next.remove();
 }
 
 export function removePlaceholder(el: HTMLElement): void {
-  const next = el.nextElementSibling as HTMLElement | null;
-  if (next?.hasAttribute(ATTR_PLACE)) next.remove();
+  removeSkeleton(el);
+}
+
+export function removeSkeleton(el: HTMLElement): void {
+  const next = nextImtNode(el);
+  if (
+    next &&
+    (next.hasAttribute(ATTR_SKELETON) ||
+      next.hasAttribute("data-imt-placeholder") ||
+      next.classList.contains("imt-skeleton"))
+  ) {
+    next.remove();
+  }
 }
 
 export function teardownAll(): void {
-  document.querySelectorAll(`[${ATTR_TRANS}],[${ATTR_PLACE}]`).forEach((n) => n.remove());
+  document
+    .querySelectorAll(
+      `[${ATTR_TRANS}],[${ATTR_SKELETON}],[data-imt-placeholder],.imt-skeleton`
+    )
+    .forEach((n) => n.remove());
   document.querySelectorAll("[data-imt-id]").forEach((n) => {
     if (n instanceof HTMLElement) delete n.dataset.imtId;
   });
@@ -97,7 +162,6 @@ export function teardownAll(): void {
 }
 
 function toastKey(message: string, level: string): string {
-  // Normalize rate-limit / quota messages so slight wording diffs still coalesce
   const norm = message
     .replace(/（已尝试备用平台）/g, "")
     .replace(/（×\d+）/g, "")
@@ -142,7 +206,6 @@ export function showToast(
     return;
   }
 
-  // Replace previous coalesce target; keep host tidy (no stack of identical errors)
   if (activeToast) {
     window.clearTimeout(activeToast.timer);
     activeToast.el.remove();
@@ -168,5 +231,17 @@ export function showToast(
 }
 
 export function countInjected(): number {
-  return document.querySelectorAll(`[${ATTR_TRANS}],[${ATTR_PLACE}]`).length;
+  return document.querySelectorAll(
+    `[${ATTR_TRANS}]:not([${ATTR_SKELETON}]),[${ATTR_SKELETON}]`
+  ).length;
+}
+
+export function countSkeletons(): number {
+  return document.querySelectorAll(`[${ATTR_SKELETON}],.imt-skeleton`).length;
+}
+
+export function countTranslations(): number {
+  return document.querySelectorAll(
+    `[${ATTR_TRANS}]:not([${ATTR_SKELETON}]) .imt-translation-text`
+  ).length;
 }

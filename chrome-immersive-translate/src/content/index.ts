@@ -4,6 +4,7 @@ import { extractParagraphs, isInViewport, type ExtractedParagraph } from "./extr
 import {
   countInjected,
   insertPlaceholder,
+  insertSkeleton,
   insertTranslation,
   showToast,
   teardownAll,
@@ -190,7 +191,11 @@ async function scheduleTranslate(preferViewport: boolean): Promise<void> {
       const orphans = extractParagraphs().filter((p) => {
         if (done.has(p.id) || pending.has(p.id)) return false;
         const next = p.el.nextElementSibling;
-        if (next?.hasAttribute("data-imt-translation") || next?.hasAttribute("data-imt-placeholder")) {
+        if (
+          next?.hasAttribute("data-imt-translation") ||
+          next?.hasAttribute("data-imt-skeleton") ||
+          next?.hasAttribute("data-imt-placeholder")
+        ) {
           return false;
         }
         return p.text.length >= 40;
@@ -240,7 +245,11 @@ async function translateList(
   if (!items.length) return;
   if (isQueuePaused()) return;
 
-  for (const p of items) pending.add(p.id);
+  for (const p of items) {
+    pending.add(p.id);
+    // 方案 C: show static skeleton under original immediately (pending vs done)
+    if (!preferCacheOnly) insertSkeleton(p.el, "pending");
+  }
 
   // Serialize chunks — background concurrency is 1 + per-platform RPM pacing
   const chunkSize = 1;
@@ -293,11 +302,11 @@ async function translateList(
         done.add(id);
         if (result.fallbackNote) showToast(result.fallbackNote, "warn");
       } else if (preferCacheOnly || result.error === "未缓存 / 缓存不足") {
-        insertPlaceholder(p.el, result.error || "未缓存 / 缓存不足");
+        // Quiet static skeleton — never show「占位」text
+        insertPlaceholder(p.el);
         done.add(id);
       } else {
         if (result.stopQueue) sawStop = true;
-        // One toast per chunk for identical failures (render also coalesces across chunks)
         if (result.error && !coalescedErrorShown) {
           toastForResult(result);
           coalescedErrorShown = true;
@@ -327,13 +336,15 @@ window.addEventListener("online", () => {
   if (flags.online || flags.offline) {
     queuePausedUntil = 0;
     showToast("网络已恢复", "info");
-    document.querySelectorAll("[data-imt-placeholder]").forEach((n) => {
-      const prev = n.previousElementSibling;
-      if (prev instanceof HTMLElement && prev.dataset.imtId) {
-        done.delete(prev.dataset.imtId);
-      }
-      n.remove();
-    });
+    document
+      .querySelectorAll("[data-imt-placeholder],[data-imt-skeleton],.imt-skeleton")
+      .forEach((n) => {
+        const prev = n.previousElementSibling;
+        if (prev instanceof HTMLElement && prev.dataset.imtId) {
+          done.delete(prev.dataset.imtId);
+        }
+        n.remove();
+      });
     void scheduleTranslate(true);
   }
 });

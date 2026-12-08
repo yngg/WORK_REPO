@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "沉浸式翻译",
   "description": "网页段落双语对照 + 弹窗手动翻译（Gemini / Cursor / Grok / OpenAI）",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "default_locale": "zh_CN",
   "icons": {
     "16": "icons/icon16.png",
