@@ -278,12 +278,13 @@ code {
 }
 
 .result {
+  position: relative;
   width: 100%;
   min-height: 0;
   max-height: 260px;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 10px 12px;
+  padding: 10px 12px 1.35em;
   border-radius: 8px;
   background: #f3f6f8;
   border: 1px solid #d9e1e8;
@@ -301,17 +302,22 @@ code {
 }
 
 .result-text {
-  display: inline;
+  display: block;
+  padding-right: 0.25em;
 }
 
 .result-model-footnote {
-  display: inline;
-  margin-left: 0.35em;
-  font-size: 0.72em;
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  display: block;
+  margin: 0;
+  font-size: 0.68em;
   color: var(--muted);
-  vertical-align: super;
-  opacity: 0.9;
+  opacity: 0.85;
   user-select: none;
+  white-space: nowrap;
+  line-height: 1;
 }
 
 .result-meta {

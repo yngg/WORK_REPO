@@ -1,3 +1,5 @@
+import { shortModelLabel } from "../shared/model-label";
+
 const ATTR_TRANS = "data-imt-translation";
 const ATTR_PLACE = "data-imt-placeholder";
 const ATTR_MODEL = "data-imt-model";
@@ -29,9 +31,9 @@ function fillTranslationNode(
 
   if (meta?.modelId) {
     node.setAttribute(ATTR_MODEL, meta.modelId);
-    const mark = document.createElement("sup");
+    const mark = document.createElement("span");
     mark.className = "imt-model-footnote";
-    mark.textContent = meta.modelId;
+    mark.textContent = shortModelLabel(meta.modelId, meta.platform);
     mark.title = `模型 ${meta.modelId}${meta.fromCache ? "（缓存）" : ""}${
       meta.platform ? ` · ${meta.platform}` : ""
     }`;

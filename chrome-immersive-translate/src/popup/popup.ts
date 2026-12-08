@@ -1,4 +1,5 @@
 import { sendMessage } from "../shared/messaging";
+import { shortModelLabel } from "../shared/model-label";
 import {
   DEFAULT_MODELS,
   PLATFORM_LABELS,
@@ -155,9 +156,10 @@ function renderResult(translation: string, modelId?: string): void {
   text.textContent = translation;
   resultEl.appendChild(text);
   if (modelId) {
-    const mark = document.createElement("sup");
+    const mark = document.createElement("span");
     mark.className = "result-model-footnote";
-    mark.textContent = modelId;
+    const platform = platformSelect.value as Platform;
+    mark.textContent = shortModelLabel(modelId, platform);
     mark.title = `模型 ${modelId}`;
     resultEl.appendChild(mark);
   }

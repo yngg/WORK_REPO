@@ -326,6 +326,34 @@ async function main() {
   });
   await page.screenshot({ path: resolve(mediaDir, "f2-bilingual.png"), fullPage: false });
 
+  const footnote = await page.evaluate(() => {
+    const mark = document.querySelector(".imt-model-footnote");
+    if (!mark) return null;
+    const style = getComputedStyle(mark);
+    const box = mark.closest(".imt-translation, [data-imt-translation]");
+    const boxRect = box?.getBoundingClientRect();
+    const markRect = mark.getBoundingClientRect();
+    return {
+      text: mark.textContent,
+      title: mark.getAttribute("title") || "",
+      absolute: style.position === "absolute",
+      nearBottomRight:
+        !!boxRect &&
+        markRect.bottom <= boxRect.bottom + 2 &&
+        markRect.right <= boxRect.right + 2 &&
+        markRect.left > boxRect.left + boxRect.width * 0.45,
+    };
+  });
+  record(
+    "A-footnote-short",
+    !!footnote &&
+      footnote.absolute &&
+      footnote.nearBottomRight &&
+      !/non-reasoning|latest|flash/i.test(footnote.text || "") &&
+      /^(grok|gemini|openai|cursor)-/i.test(footnote.text || ""),
+    JSON.stringify(footnote)
+  );
+
   record(
     "A-x-translate",
     injected >= 4 && zhCount >= 4 && /[\u4e00-\u9fff]/.test(sample),
