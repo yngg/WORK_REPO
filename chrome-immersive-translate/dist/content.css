@@ -1,0 +1,155 @@
+.imt-translation {
+  position: relative;
+  display: block;
+  margin: 0.35em 0 0.85em;
+  padding: 0.2em 0.85em 1.15em 0.65em;
+  border-left: 2px solid rgba(30, 90, 140, 0.35);
+  color: #3a4a5a;
+  font-size: 0.95em;
+  line-height: 1.65;
+  font-weight: 400;
+  opacity: 0.92;
+  animation: imt-fade-in 0.28s ease-out;
+}
+
+.imt-translation-text {
+  display: block;
+  padding-right: 0.25em;
+}
+
+.imt-model-footnote {
+  position: absolute;
+  right: 0.2em;
+  bottom: 0.15em;
+  display: block;
+  margin: 0;
+  font-size: 0.62em;
+  font-weight: 400;
+  color: #8a97a6;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  opacity: 0.8;
+  user-select: none;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+/* 方案 C: static gray bars + optional small spinner (no shimmer / no「占位」text) */
+.imt-skeleton {
+  position: relative;
+  padding: 0.35em 1.6em 0.45em 0.65em;
+  opacity: 0.75;
+}
+
+.imt-skeleton--miss {
+  opacity: 0.55;
+  border-left-color: rgba(120, 120, 120, 0.35);
+  padding-right: 0.85em;
+}
+
+.imt-skeleton-bar {
+  display: block;
+  height: 0.7em;
+  margin: 0.38em 0;
+  border-radius: 3px;
+  background: rgba(90, 110, 130, 0.18);
+  /* bars stay static — no shimmer */
+}
+
+.imt-skeleton-spinner {
+  position: absolute;
+  right: 0.35em;
+  bottom: 0.35em;
+  width: 0.85em;
+  height: 0.85em;
+  box-sizing: border-box;
+  border: 1.5px solid rgba(90, 110, 130, 0.22);
+  border-top-color: rgba(70, 120, 170, 0.8);
+  border-radius: 50%;
+  animation: imt-spin 0.7s linear infinite;
+}
+
+@keyframes imt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.imt-toast-host {
+  position: fixed;
+  z-index: 2147483646;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(360px, 90vw);
+  pointer-events: none;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+
+.imt-toast {
+  pointer-events: auto;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  background: #1e2936;
+  color: #f5f7fa;
+  animation: imt-slide-in 0.25s ease-out;
+}
+
+.imt-toast--error {
+  background: #7a2430;
+}
+
+.imt-toast--warn {
+  background: #6a4a12;
+}
+
+@keyframes imt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 0.92;
+    transform: none;
+  }
+}
+
+@keyframes imt-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .imt-translation {
+    color: #b8c4d0;
+    border-left-color: rgba(120, 170, 220, 0.4);
+  }
+
+  .imt-model-footnote {
+    color: #7a8898;
+  }
+
+  .imt-skeleton-bar {
+    background: rgba(180, 200, 220, 0.16);
+  }
+
+  .imt-skeleton-spinner {
+    border-color: rgba(180, 200, 220, 0.22);
+    border-top-color: rgba(140, 190, 240, 0.9);
+  }
+
+  .imt-skeleton--miss {
+    border-left-color: rgba(140, 150, 160, 0.35);
+  }
+}
